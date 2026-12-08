@@ -96,6 +96,29 @@ void record_audio() {
   }
 }
 
+void send_bytes(const String& topic, uint8_t* data, size_t len) {
+  for (size_t off = 0; off < len; off += chunk_bytes) {
+    size_t n = min(chunk_bytes, len - off);
+    client.publish(topic.c_str(), data + off, n, false);
+    client.loop();
+  }
+}
+
+// Send the last 1.5 s of audio, oldest block first
+void send_audio() {
+  while (M5.Mic.isRecording()) delay(1);
+  size_t total = record_size * sizeof(int16_t);
+  String meta = "numbytes: " + String(total);
+  client.publish((mqtt_base + "mic/meta").c_str(), meta.c_str());
+
+  uint8_t* bytes = (uint8_t*)rec_data;
+  size_t start = rec_idx * record_length * sizeof(int16_t);
+  String topic = mqtt_base + "mic/bytes";
+  send_bytes(topic, bytes + start, total - start);
+  send_bytes(topic, bytes, start);
+  Serial.printf("Sent %u audio bytes\n", (unsigned)total);
+}
+
 // ---------------- Sensors ----------------
 void setup_unit_env() {
   if (!qmp.begin(&Wire, QMP6988_SLAVE_ADDRESS_L, EXT_SDA, EXT_SCL, 400000U)) {
@@ -235,6 +258,7 @@ void loop() {
     sending = !sending;
     redraw = true;
   }
+  if (M5.BtnA.wasPressed()) send_audio();
 
   if (sending && millis() - last_publish >= 1000) {
     last_publish = millis();
@@ -242,5 +266,3 @@ void loop() {
   }
   if (redraw) draw_screen();
 }
-
-
