@@ -1,6 +1,5 @@
 
 
-
 #include <M5Unified.h>
 #include <M5UnitENV.h>
 #include <WiFi.h>
@@ -59,6 +58,20 @@ bool env_ok = false;
 unsigned long last_publish = 0;
 m5::imu_data_t imu;
 
+// State
+bool sending = false;
+bool locked = false;
+String shown_topic = "";
+String shown_value = "";
+bool redraw = true;
+
+struct Command {
+  bool subscribe;
+  String filter;
+};
+std::vector<Command> commands;  // received in callback, handled in loop()
+std::vector<String> subs;       // current data subscriptions
+
 // ---------------- Sensors ----------------
 void setup_unit_env() {
   if (!qmp.begin(&Wire, QMP6988_SLAVE_ADDRESS_L, EXT_SDA, EXT_SCL, 400000U)) {
@@ -102,6 +115,28 @@ void publish_sensors() {
 void check_shake() {
   if (!M5.Imu.update()) return;
   imu = M5.Imu.getImuData();
+}
+
+// ---------------- Display ----------------
+void draw_screen() {
+  redraw = false;
+  M5.Display.fillScreen(sending ? TFT_DARKGREEN : TFT_BLUE);
+  M5.Display.setTextColor(TFT_WHITE);
+  M5.Display.setCursor(0, 4);
+  M5.Display.setTextSize(2);
+  M5.Display.printf("%s  subs:%d\n", sending ? "SENDING" : "NOT SENDING", (int)subs.size());
+  M5.Display.drawFastHLine(0, 24, M5.Display.width(), TFT_WHITE);
+  M5.Display.setCursor(0, 32);
+  if (!locked) {
+    M5.Display.println("Waiting for");
+    M5.Display.println("message...");
+    return;
+  }
+  // Drop "SENG3030/<Day>/" so the topic fits
+  int i = shown_topic.indexOf('/', shown_topic.indexOf('/') + 1);
+  M5.Display.println(shown_topic.substring(i + 1));
+  M5.Display.setTextSize(3);
+  M5.Display.println(shown_value);
 }
 
 // ---------------- MQTT ----------------
@@ -154,6 +189,7 @@ void setup() {
   client.setBufferSize(8192);
   client.setCallback(mqttCallback);
   connectToMQTTBroker();
+  redraw = true;
 }
 
 void loop() {
@@ -163,9 +199,15 @@ void loop() {
 
   check_shake();
 
-  // Publish every second (power button toggle is added in the next step)
-  if (millis() - last_publish >= 1000) {
+  if (M5.BtnPWR.wasClicked()) {
+    sending = !sending;
+    redraw = true;
+  }
+
+  if (sending && millis() - last_publish >= 1000) {
     last_publish = millis();
     publish_sensors();
   }
+  if (redraw) draw_screen();
 }
+
