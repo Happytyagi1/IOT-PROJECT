@@ -1,5 +1,6 @@
 
 
+
 #include <M5Unified.h>
 #include <M5UnitENV.h>
 #include <WiFi.h>
@@ -49,6 +50,60 @@ CAUw7C29C79Fv1C5qfPrmAESrciIxpg0X40KPMbp1ZWVbd4=
 WiFiClientSecure espClient;
 PubSubClient client(espClient);
 
+// ENV unit (external I2C port)
+#define EXT_SDA 32
+#define EXT_SCL 33
+SHT3X sht3x;
+QMP6988 qmp;
+bool env_ok = false;
+unsigned long last_publish = 0;
+m5::imu_data_t imu;
+
+// ---------------- Sensors ----------------
+void setup_unit_env() {
+  if (!qmp.begin(&Wire, QMP6988_SLAVE_ADDRESS_L, EXT_SDA, EXT_SCL, 400000U)) {
+    Serial.println("Couldn't find QMP6988");
+    return;
+  }
+  if (!sht3x.begin(&Wire, SHT3X_I2C_ADDR, EXT_SDA, EXT_SCL, 400000U)) {
+    Serial.println("Couldn't find SHT3X");
+    return;
+  }
+  env_ok = true;
+}
+
+void pub(const char* sub, float value) {
+  char buf[20];
+  snprintf(buf, sizeof(buf), "%0.2f", value);
+  client.publish((mqtt_base + sub).c_str(), buf);
+}
+
+void publish_sensors() {
+  pub("battery", M5.Power.getBatteryVoltage());
+  pub("imu/accel/x", imu.accel.x);
+  pub("imu/accel/y", imu.accel.y);
+  pub("imu/accel/z", imu.accel.z);
+  pub("imu/gyro/x", imu.gyro.x);
+  pub("imu/gyro/y", imu.gyro.y);
+  pub("imu/gyro/z", imu.gyro.z);
+  if (env_ok) {
+    if (sht3x.update()) {
+      pub("sht30/temperature", sht3x.cTemp);
+      pub("sht30/humidity", sht3x.humidity);
+    }
+    if (qmp.update()) {
+      pub("qmp/temperature", qmp.cTemp);
+      pub("qmp/pressure", qmp.pressure);
+    }
+  }
+}
+
+// Read the IMU (shake detection is added in a later step)
+void check_shake() {
+  if (!M5.Imu.update()) return;
+  imu = M5.Imu.getImuData();
+}
+
 // ---------------- MQTT ----------------
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   Serial.print("Message received on topic: ");
@@ -90,6 +145,8 @@ void setup() {
   M5.Display.setCursor(0, 4);
   M5.Display.println("Connecting...");
 
+  setup_unit_env();
+
   setup_wifi();
   espClient.setCACert(ca_cert);
   client.setServer(mqtt_broker, mqtt_port);
@@ -103,4 +160,12 @@ void loop() {
   M5.update();
   if (!client.connected()) connectToMQTTBroker();
   client.loop();
+
+  check_shake();
+
+  // Publish every second (power button toggle is added in the next step)
+  if (millis() - last_publish >= 1000) {
+    last_publish = millis();
+    publish_sensors();
+  }
 }
