@@ -58,6 +58,21 @@ bool env_ok = false;
 unsigned long last_publish = 0;
 m5::imu_data_t imu;
 
+// Audio: 8000 Hz, 16-bit signed, mono
+static constexpr size_t record_length = 240;                         // samples per block
+static constexpr size_t record_number = 50;                          // blocks in ring
+static constexpr size_t record_size = record_length * record_number; // 12000 samples = 1.5 s
+static constexpr uint32_t sample_rate = 8000;
+static constexpr size_t chunk_bytes = 2000;      // bytes per MQTT audio message
+static constexpr size_t mqtt_buffer_size = 8192;
+static constexpr size_t play_max_bytes = 48000;
+static int16_t* rec_data;
+static size_t rec_idx = 0;
+static uint8_t* play_data;
+static size_t play_len = 0;
+static size_t play_expected = 0;
+static bool play_ready = false;
+
 // State
 bool sending = false;
 bool locked = false;
@@ -71,6 +86,15 @@ struct Command {
 };
 std::vector<Command> commands;  // received in callback, handled in loop()
 std::vector<String> subs;       // current data subscriptions
+
+// Keep recording into the ring buffer
+void record_audio() {
+  if (M5.Mic.isEnabled()) {
+    if (M5.Mic.record(&rec_data[rec_idx * record_length], record_length, sample_rate)) {
+      if (++rec_idx >= record_number) rec_idx = 0;
+    }
+  }
+}
 
 // ---------------- Sensors ----------------
 void setup_unit_env() {
@@ -182,11 +206,18 @@ void setup() {
 
   setup_unit_env();
 
+  rec_data = (int16_t*)heap_caps_malloc(record_size * sizeof(int16_t), MALLOC_CAP_8BIT);
+  play_data = (uint8_t*)heap_caps_malloc(play_max_bytes, MALLOC_CAP_8BIT);
+  memset(rec_data, 0, record_size * sizeof(int16_t));
+
+  M5.Speaker.end();
+  M5.Mic.begin();
+
   setup_wifi();
   espClient.setCACert(ca_cert);
   client.setServer(mqtt_broker, mqtt_port);
   client.setKeepAlive(60);
-  client.setBufferSize(8192);
+  client.setBufferSize(mqtt_buffer_size);
   client.setCallback(mqttCallback);
   connectToMQTTBroker();
   redraw = true;
@@ -197,6 +228,7 @@ void loop() {
   if (!client.connected()) connectToMQTTBroker();
   client.loop();
 
+  record_audio();
   check_shake();
 
   if (M5.BtnPWR.wasClicked()) {
@@ -210,4 +242,5 @@ void loop() {
   }
   if (redraw) draw_screen();
 }
+
 
