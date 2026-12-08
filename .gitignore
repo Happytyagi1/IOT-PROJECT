@@ -1,0 +1,3 @@
+# Control panel secrets (copy config.example.json to config.json)
+control_panel/config.json
+__pycache__/
