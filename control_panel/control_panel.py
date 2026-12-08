@@ -1,8 +1,11 @@
 """
 SENG3030 Project Prototype - Control Panel
 
-Listens to SENG3030/# and lists every topic seen (plus a <user>/<sensor>/#
-group for each) so a topic can be picked with one click.
+Listens to SENG3030/#, lists every topic seen (plus a <user>/<sensor>/# group
+for each), and tells a device what to subscribe to / unsubscribe from by
+publishing the topic filter on:
+    SENG3030/<Day>/<my user>/<device>/subscribe
+    SENG3030/<Day>/<my user>/<device>/unsubscribe
 
 All settings and default topics come from config.json.
 Requires: pip install paho-mqtt
@@ -11,6 +14,7 @@ Requires: pip install paho-mqtt
 import json
 import queue
 import tkinter as tk
+from tkinter import ttk
 
 import paho.mqtt.client as mqtt
 
@@ -40,10 +44,28 @@ client.connect_async(cfg["broker"], cfg["port"])
 client.loop_start()
 
 
+def send(action):
+    device = device_box.get()
+    topic_filter = filter_entry.get().strip()
+    if not device or not topic_filter:
+        status.set("Pick a device and a topic first")
+        return
+    control_topic = f"SENG3030/{cfg['day']}/{cfg['username']}/{device}/{action}"
+    client.publish(control_topic, topic_filter)
+    status.set(f"{action}: {device} -> {topic_filter}")
+
+
 # GUI
 root = tk.Tk()
 root.title("SENG3030 Control Panel")
 root.geometry("600x500")
+
+top = tk.Frame(root)
+top.pack(fill="x", padx=8, pady=8)
+tk.Label(top, text="Device:").pack(side="left")
+device_box = ttk.Combobox(top, values=cfg["devices"], state="readonly", width=20)
+device_box.current(0)
+device_box.pack(side="left", padx=5)
 
 tk.Label(root, text="Topics seen on SENG3030/# (click to select):").pack(anchor="w", padx=8)
 listbox = tk.Listbox(root, font=("Consolas", 10))
@@ -54,6 +76,8 @@ row.pack(fill="x", padx=8, pady=8)
 tk.Label(row, text="Topic:").pack(side="left")
 filter_entry = tk.Entry(row)
 filter_entry.pack(side="left", fill="x", expand=True, padx=5)
+tk.Button(row, text="Subscribe", command=lambda: send("subscribe")).pack(side="left", padx=2)
+tk.Button(row, text="Unsubscribe", command=lambda: send("unsubscribe")).pack(side="left", padx=2)
 
 status = tk.StringVar(value="Connecting...")
 tk.Label(root, textvariable=status, anchor="w").pack(fill="x", padx=8, pady=(0, 8))
