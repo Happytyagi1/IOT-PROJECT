@@ -1,0 +1,17 @@
+{
+  "broker": "p07da41d.ala.us-east-1.emqxsl.com",
+  "port": 8883,
+  "username": "happy7470",
+  "password": "CHANGE_ME",
+  "day": "Friday",
+  "devices": [
+    "happy7470",
+    "dattu1022"
+  ],
+  "default_topics": [
+    "SENG3030/Friday/happy7470/mic/#",
+    "SENG3030/Friday/dattu1022/mic/#",
+    "SENG3030/Friday/happy7470/sht30/#",
+    "SENG3030/Friday/dattu1022/sht30/#"
+  ]
+}
