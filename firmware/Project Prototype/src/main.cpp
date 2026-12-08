@@ -188,8 +188,43 @@ void draw_screen() {
 
 // ---------------- MQTT ----------------
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  String t = topic;
+
+  // Control messages from allowed users
+  for (auto& c : controllers) {
+    String pre = "SENG3030/" + mqtt_day + "/" + c + "/" + mqtt_username + "/";
+    if (t == pre + "subscribe" || t == pre + "unsubscribe") {
+      String filter;
+      for (unsigned int i = 0; i < length; i++) filter += (char)payload[i];
+      filter.trim();
+      commands.push_back({t.endsWith("/subscribe"), filter});
+      return;
+    }
+  }
+
   Serial.print("Message received on topic: ");
   Serial.println(topic);
+}
+
+void process_commands() {
+  for (auto& c : commands) {
+    if (c.subscribe) {
+      if (client.subscribe(c.filter.c_str())) {
+        bool found = false;
+        for (auto& s : subs) found |= (s == c.filter);
+        if (!found) subs.push_back(c.filter);
+        Serial.println("Subscribed: " + c.filter);
+      }
+    } else {
+      client.unsubscribe(c.filter.c_str());
+      for (size_t i = 0; i < subs.size(); i++) {
+        if (subs[i] == c.filter) { subs.erase(subs.begin() + i); break; }
+      }
+      Serial.println("Unsubscribed: " + c.filter);
+    }
+    redraw = true;
+  }
+  commands.clear();
 }
 
 void setup_wifi() {
@@ -208,6 +243,14 @@ void connectToMQTTBroker() {
     String client_id = "esp32-client-" + String(WiFi.macAddress());
     if (client.connect(client_id.c_str(), mqtt_username.c_str(), mqtt_password.c_str())) {
       Serial.println("Connected to MQTT broker");
+      // Only control topics at start-up, no data subscriptions
+      for (auto& c : controllers) {
+        String pre = "SENG3030/" + mqtt_day + "/" + c + "/" + mqtt_username + "/";
+        client.subscribe((pre + "subscribe").c_str());
+        client.subscribe((pre + "unsubscribe").c_str());
+      }
+      // Restore data subscriptions after a reconnect
+      for (auto& s : subs) client.subscribe(s.c_str());
     } else {
       Serial.printf("MQTT connect failed, rc=%d, retry in 5 s\n", client.state());
       delay(5000);
@@ -251,6 +294,7 @@ void loop() {
   if (!client.connected()) connectToMQTTBroker();
   client.loop();
 
+  process_commands();
   record_audio();
   check_shake();
 
