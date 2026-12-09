@@ -144,7 +144,13 @@ def poll():
     root.after(200, poll)
 
 
+def on_close():
+    client.loop_stop()
+    client.disconnect()
+    root.destroy()
+
+
+root.protocol("WM_DELETE_WINDOW", on_close)
 refresh_list()
 poll()
 root.mainloop()
-client.loop_stop()
