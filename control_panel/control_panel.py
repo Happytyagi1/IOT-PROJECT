@@ -46,6 +46,9 @@ client.loop_start()
 
 
 def send(action):
+    if not client.is_connected():
+        status.set("Not connected to broker")
+        return
     device = device_box.get()
     topic_filter = filter_entry.get().strip()
     if not device or not topic_filter:
@@ -57,6 +60,9 @@ def send(action):
 
 
 def send_defaults():
+    if not client.is_connected():
+        status.set("Not connected to broker")
+        return
     device = device_box.get()
     if not device:
         status.set("Pick a device first")
