@@ -32,6 +32,10 @@ def on_connect(client, userdata, flags, reason_code, properties):
     events.put(("status", f"Connected ({reason_code})"))
 
 
+def on_disconnect(client, userdata, flags, reason_code, properties):
+    events.put(("status", "Disconnected - retrying"))
+
+
 def on_message(client, userdata, msg):
     events.put(("topic", msg.topic))
 
@@ -40,6 +44,7 @@ client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 client.username_pw_set(cfg["username"], cfg["password"])
 client.tls_set()
 client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
 client.connect_async(cfg["broker"], cfg["port"])
 client.loop_start()
