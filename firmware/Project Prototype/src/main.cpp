@@ -1,5 +1,6 @@
 
 
+
 #include <M5Unified.h>
 #include <M5UnitENV.h>
 #include <WiFi.h>
@@ -202,8 +203,17 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     }
   }
 
-  Serial.print("Message received on topic: ");
-  Serial.println(topic);
+  String value;
+  for (unsigned int i = 0; i < length && i < 60; i++) value += (char)payload[i];
+
+  if (!locked) {
+    locked = true;
+    shown_topic = t;
+  }
+  if (t == shown_topic) {
+    shown_value = value;
+    redraw = true;
+  }
 }
 
 void process_commands() {
