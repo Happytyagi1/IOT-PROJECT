@@ -2,7 +2,7 @@
   "broker": "p07da41d.ala.us-east-1.emqxsl.com",
   "port": 8883,
   "username": "happy7470",
-  "password": "CHANGE_ME",
+  "password": "7470",
   "day": "Friday",
   "devices": [
     "happy7470",
