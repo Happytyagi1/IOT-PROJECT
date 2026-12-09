@@ -1,5 +1,6 @@
 """
 SENG3030 Project Prototype - Control Panel
+Team: happy7470 (Happy Tyagi), dattu1022 (Donald Attu)
 
 Listens to SENG3030/#, lists every topic seen (plus a <user>/<sensor>/# group
 for each), and tells a device what to subscribe to / unsubscribe from by
