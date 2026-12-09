@@ -1,5 +1,6 @@
 """
 SENG3030 Project Prototype - Control Panel
+Team: happy7470 (Happy Tyagi), dattu1022 (Donald Attu)
 
 Listens to SENG3030/#, lists every topic seen (plus a <user>/<sensor>/# group
 for each), and tells a device what to subscribe to / unsubscribe from by
@@ -31,6 +32,10 @@ def on_connect(client, userdata, flags, reason_code, properties):
     events.put(("status", f"Connected ({reason_code})"))
 
 
+def on_disconnect(client, userdata, flags, reason_code, properties):
+    events.put(("status", "Disconnected - retrying"))
+
+
 def on_message(client, userdata, msg):
     events.put(("topic", msg.topic))
 
@@ -39,12 +44,16 @@ client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 client.username_pw_set(cfg["username"], cfg["password"])
 client.tls_set()
 client.on_connect = on_connect
+client.on_disconnect = on_disconnect
 client.on_message = on_message
 client.connect_async(cfg["broker"], cfg["port"])
 client.loop_start()
 
 
 def send(action):
+    if not client.is_connected():
+        status.set("Not connected to broker")
+        return
     device = device_box.get()
     topic_filter = filter_entry.get().strip()
     if not device or not topic_filter:
@@ -53,6 +62,20 @@ def send(action):
     control_topic = f"SENG3030/{cfg['day']}/{cfg['username']}/{device}/{action}"
     client.publish(control_topic, topic_filter)
     status.set(f"{action}: {device} -> {topic_filter}")
+
+
+def send_defaults():
+    if not client.is_connected():
+        status.set("Not connected to broker")
+        return
+    device = device_box.get()
+    if not device:
+        status.set("Pick a device first")
+        return
+    control_topic = f"SENG3030/{cfg['day']}/{cfg['username']}/{device}/subscribe"
+    for topic_filter in cfg["default_topics"]:
+        client.publish(control_topic, topic_filter)
+    status.set(f"Sent {len(cfg['default_topics'])} default topics to {device}")
 
 
 # GUI
@@ -66,6 +89,7 @@ tk.Label(top, text="Device:").pack(side="left")
 device_box = ttk.Combobox(top, values=cfg["devices"], state="readonly", width=20)
 device_box.current(0)
 device_box.pack(side="left", padx=5)
+tk.Button(top, text="Send defaults", command=send_defaults).pack(side="left", padx=2)
 
 tk.Label(root, text="Topics seen on SENG3030/# (click to select):").pack(anchor="w", padx=8)
 listbox = tk.Listbox(root, font=("Consolas", 10))
@@ -120,7 +144,13 @@ def poll():
     root.after(200, poll)
 
 
+def on_close():
+    client.loop_stop()
+    client.disconnect()
+    root.destroy()
+
+
+root.protocol("WM_DELETE_WINDOW", on_close)
 refresh_list()
 poll()
 root.mainloop()
-client.loop_stop()
