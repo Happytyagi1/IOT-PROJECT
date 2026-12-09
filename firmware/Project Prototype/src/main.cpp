@@ -109,6 +109,15 @@ void beep() {
   use_speaker(false);
 }
 
+void play_audio() {
+  use_speaker(true);
+  M5.Speaker.playRaw((const int16_t*)play_data, play_len / 2, sample_rate, false, 1, 0);
+  use_speaker(false);  // waits for playback to finish
+  play_len = 0;
+  play_expected = 0;
+  play_ready = false;
+}
+
 // Keep recording into the ring buffer
 void record_audio() {
   if (M5.Mic.isEnabled()) {
@@ -234,7 +243,23 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
   }
 
   String value;
-  for (unsigned int i = 0; i < length && i < 60; i++) value += (char)payload[i];
+  if (t.endsWith("/mic/bytes")) {
+    size_t n = min((size_t)length, play_max_bytes - play_len);
+    memcpy(play_data + play_len, payload, n);
+    play_len += n;
+    // Play once the full clip from mic/meta has arrived, or each piece if no meta seen
+    if (play_expected == 0 || play_len >= play_expected || play_len >= play_max_bytes) {
+      play_ready = true;
+    }
+    value = "[audio " + String(length) + " B]";
+  } else {
+    for (unsigned int i = 0; i < length && i < 60; i++) value += (char)payload[i];
+    if (t.endsWith("/mic/meta")) {
+      int p = value.indexOf(':');
+      play_expected = value.substring(p + 1).toInt();
+      play_len = 0;
+    }
+  }
 
   if (!locked) {
     locked = true;
@@ -348,5 +373,7 @@ void loop() {
     last_publish = millis();
     publish_sensors();
   }
+
+  if (play_ready) play_audio();
   if (redraw) draw_screen();
 }
