@@ -1,6 +1,4 @@
 
-
-
 #include <M5Unified.h>
 #include <M5UnitENV.h>
 #include <WiFi.h>
@@ -88,6 +86,29 @@ struct Command {
 std::vector<Command> commands;  // received in callback, handled in loop()
 std::vector<String> subs;       // current data subscriptions
 
+// ---------------- Speaker / mic (cannot run at the same time) ----------------
+unsigned long last_shake = 0;
+
+void use_speaker(bool on) {
+  if (on) {
+    while (M5.Mic.isRecording()) delay(1);
+    M5.Mic.end();
+    M5.Speaker.begin();
+    M5.Speaker.setVolume(255);
+  } else {
+    while (M5.Speaker.isPlaying()) delay(1);
+    M5.Speaker.end();
+    M5.Mic.begin();
+  }
+}
+
+void beep() {
+  use_speaker(true);
+  M5.Speaker.tone(4000, 150);
+  delay(160);
+  use_speaker(false);
+}
+
 // Keep recording into the ring buffer
 void record_audio() {
   if (M5.Mic.isEnabled()) {
@@ -159,10 +180,19 @@ void publish_sensors() {
   }
 }
 
-// Read the IMU (shake detection is added in a later step)
+// Read IMU; a strong shake releases the display and beeps
 void check_shake() {
   if (!M5.Imu.update()) return;
   imu = M5.Imu.getImuData();
+  float g = sqrtf(imu.accel.x * imu.accel.x + imu.accel.y * imu.accel.y + imu.accel.z * imu.accel.z);
+  if (g > 2.5f && millis() - last_shake > 1000) {
+    last_shake = millis();
+    locked = false;
+    shown_topic = "";
+    shown_value = "";
+    redraw = true;
+    beep();
+  }
 }
 
 // ---------------- Display ----------------
