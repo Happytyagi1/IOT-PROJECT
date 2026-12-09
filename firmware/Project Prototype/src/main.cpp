@@ -1,3 +1,18 @@
+/*
+ * SENG3030 Project Prototype - M5StickC Plus firmware
+    Programmed by: Happy Tyagi (happy7470) 
+ *
+ * - Power button click : toggle sending sensor data (blue = off, green = on)
+ * - Sensor data        : published once per second under SENG3030/<Day>/<user>/
+ * - M5 (front) button  : send last audio clip on <base>mic/meta and <base>mic/bytes
+ * - Control messages   : SENG3030/<Day>/<controller>/<user>/subscribe | unsubscribe
+ *                        payload = topic filter to subscribe / unsubscribe
+ * - Display            : locks onto the first topic received, shake to release + beep
+ * - Audio              : bytes received on any /mic/bytes topic are played
+ *
+ * Audio format (send and receive): 8000 Hz, 16-bit signed, mono, little-endian.
+ */
+
 
 #include <M5Unified.h>
 #include <M5UnitENV.h>
