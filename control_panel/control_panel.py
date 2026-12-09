@@ -56,6 +56,17 @@ def send(action):
     status.set(f"{action}: {device} -> {topic_filter}")
 
 
+def send_defaults():
+    device = device_box.get()
+    if not device:
+        status.set("Pick a device first")
+        return
+    control_topic = f"SENG3030/{cfg['day']}/{cfg['username']}/{device}/subscribe"
+    for topic_filter in cfg["default_topics"]:
+        client.publish(control_topic, topic_filter)
+    status.set(f"Sent {len(cfg['default_topics'])} default topics to {device}")
+
+
 # GUI
 root = tk.Tk()
 root.title("SENG3030 Control Panel")
@@ -67,6 +78,7 @@ tk.Label(top, text="Device:").pack(side="left")
 device_box = ttk.Combobox(top, values=cfg["devices"], state="readonly", width=20)
 device_box.current(0)
 device_box.pack(side="left", padx=5)
+tk.Button(top, text="Send defaults", command=send_defaults).pack(side="left", padx=2)
 
 tk.Label(root, text="Topics seen on SENG3030/# (click to select):").pack(anchor="w", padx=8)
 listbox = tk.Listbox(root, font=("Consolas", 10))
